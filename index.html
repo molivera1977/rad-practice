@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Andika:wght@400;700&family=Lexend:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=rp10-teach1" />
+  <link rel="stylesheet" href="style.css?v=rp14-levels" />
 </head>
 <body>
 <canvas id="confetti-canvas"></canvas>
@@ -330,7 +330,11 @@
     </div>
     <h3 class="t-h">Activity</h3>
     <div class="t-row" id="t-sections"></div>
-    <h3 class="t-h">Version <span class="t-h-note">each try gets the next one: try 1 = Version 1, try 2 = Version 2 …</span></h3>
+    <div id="t-level-row" class="hidden">
+      <h3 class="t-h">Level <span class="t-h-note">the reading level; the same kinds of questions at every level</span></h3>
+      <div class="t-row" id="t-levels"></div>
+    </div>
+    <h3 class="t-h">Version <span class="t-h-note">each try of a level gets the next one: try 1 = Version 1, try 2 = Version 2 …</span></h3>
     <div class="t-row" id="t-versions"></div>
     <p class="t-picked" id="t-picked"></p>
     <div class="t-actions">
@@ -468,12 +472,21 @@
      the site's own screens; kokoro-voice.js plays them in place of the device voice (Marcos 11/15: "Do RAD and the General
      Knowledge Hub tonight"). The list = site-tests rad-kokoro.spec.js (KOKORO_LIST), recorded by
      kokoro-voice/make_ava_kokoro.py. A line with no recording is said by the device voice. Before next-waits.js. -->
-<script src="kokoro/lines.js?v=26124af3"></script>
+<script src="kokoro/lines.js?v=218345db"></script>
 <script src="kokoro-voice.js?v=ks1116"></script>
 <script src="next-waits.js?v=2" data-hold='#next-btn, #lc-next'></script>
 <script src="data/rad.js?v=rp6-versions"></script>
 <script src="data/rad-versions.js?v=rp6-versions"></script>
+<script src="data/levels.js?v=1"></script>
+<script src="data/lvl-meet.js?v=1"></script>
+<script src="data/lvl-color.js?v=1"></script>
+<script src="data/lvl-clues.js?v=1"></script>
+<script src="data/lvl-turn.js?v=1"></script>
+<script src="data/lvl-detail.js?v=1"></script>
+<script src="data/lvl-check.js?v=1"></script>
+<script src="data/lvl-build.js?v=1"></script>
+<script src="data/lvl-story.js?v=1"></script>
 <script src="spot-sync.js?v=3"></script>
-<script src="script.js?v=rp13-ava1"></script>
+<script src="script.js?v=rp14-levels"></script>
 </body>
 </html>

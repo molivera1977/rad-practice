@@ -1079,3 +1079,27 @@ body.teach-on { padding-bottom: 64px; }
   body.key-printing canvas { display: none !important; }
   body.key-printing .container { box-shadow: none; padding: 0; margin: 0; max-width: none; }
 }
+
+/* ═══ LEVELS (Marcos 12/9, from Inference Practice): an activity's row of level buttons in
+   "Do an activity again", and the strip of levels in "Your path". Only shown once there are levels. */
+.ip-act { display: flex; flex-direction: column; gap: 8px; }
+.ip-levels { display: flex; flex-wrap: wrap; gap: 6px; }
+.ip-lvl { font-family: var(--font-ui, inherit); font-size: 1rem; font-weight: 700; padding: 7px 10px; border-radius: 10px;
+          border: 2px solid var(--primary); background: #fff; color: var(--primary-dark); cursor: pointer; min-height: 40px; }
+.ip-lvl:hover { background: #eef3ff; }
+.ip-lvl.current { border-width: 3px; font-weight: 800; }   /* an activity's own next level; only the class's next step is filled (.is-next) */
+.ip-lvl.passed  { border-color: #1e7b45; color: #14532d; background: #e4f4ea; }
+.ip-lvl.locked  { border-color: #9aa5a3; color: #444; background: #eef1f0; }
+@keyframes ip-pulse-lvl {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(26, 58, 107, 0.6); }
+  50%      { box-shadow: 0 0 0 8px rgba(26, 58, 107, 0); }
+}
+.ip-lvl.is-next { animation: ip-pulse-lvl 2s ease-in-out infinite; background: var(--primary); color: #fff; }
+@media (prefers-reduced-motion: reduce) {
+  .ip-lvl.is-next { animation: none; box-shadow: 0 0 0 4px rgba(26, 58, 107, 0.45); }
+}
+.ip-strip { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+.ip-strip-lvl { font-family: var(--font-ui, inherit); font-size: 1rem; font-weight: 700; padding: 5px 10px; border-radius: 999px;
+                border: 2px solid #c8d0ce; color: #444; background: #fff; }
+.ip-strip-done { border-color: #1e7b45; color: #14532d; background: #e4f4ea; }
+.ip-strip-now  { border-color: #6c3483; color: #fff; background: #8e44ad; }

@@ -48,6 +48,19 @@ const ACTIVITIES = {};
   };
 });
 const GAME_KEYS = Object.fromEntries(Object.values(ACTIVITIES).map(a => [a.key, a.game]));
+
+/* ── LEVELS (Marcos 12/9: "Can we add levels like there are on Inference Practice?") ──
+   Level 1 = the site as it was (data/rad.js + data/rad-versions.js, 4 versions). Levels 2–6 = data/lvl-<kind>.js
+   (window.RAD_LEVEL_SETS[kind][level] = [version 1, version 2]), reading at FK 2.0 · 2.5 · 3.0 · 3.5 · 4.0 across
+   the site (data/levels.js; tools/check-levels.js holds each activity's target). Same ids, skills and kinds of
+   question at every level; only the reading gets harder. A level is offered only when EVERY activity has it, so
+   with no level files the site is exactly what it was. The level rides in the sheet's Form column
+   ("Level 2 · 2.0") and on each saved score (level). */
+const LEVELS = [1].concat((window.RAD_LEVELS || []).map(l => l.n).filter(n => n > 1 &&
+  Object.values(ACTIVITIES).every(a => (((window.RAD_LEVEL_SETS || {})[a.kind] || {})[n] || []).length > 0)));
+const LEVEL_FK = Object.fromEntries((window.RAD_LEVELS || [{ n: 1, fk: 1.5 }]).map(l => [l.n, l.fk]));
+const TOP_LEVEL = LEVELS[LEVELS.length - 1];
+function levelLabel(level) { return `Level ${level} · ${Number(LEVEL_FK[level] || 0).toFixed(1)}`; }
 const STORY_PAGES = [];
 
 /* ── SHEET SUBMISSION ───────────────────────────────── */
@@ -75,7 +88,9 @@ function missEntry(m) {
 // final row replaces the in-progress row instead of sitting beside it.
 // The base id is saved with the progress, so a resume after closing the tab keeps it too.
 function attemptSessionId() {
-  return (app.sessionBase || SESSION_ID) + '-' + (app.currentSection || 'x') + '-A' + (app.currentAttemptNum || 1);
+  // Level 1 keeps the id it always had (…-<kind>-A<try>), so a try started before the levels came still matches its rows
+  const L = app.level || 1;
+  return (app.sessionBase || SESSION_ID) + '-' + (app.currentSection || 'x') + (L > 1 ? '-L' + L : '') + '-A' + (app.currentAttemptNum || 1);
 }
 
 function submitScorePartial() {
@@ -90,6 +105,8 @@ function submitScorePartial() {
       sessionId:      attemptSessionId(),
       name:           app.studentName || 'Unknown',
       section:        app.currentSection || '?',
+      form:           levelLabel(app.level || 1),
+      level:          app.level || 1,
       score:          app.score,
       total:          app.currentBank.length,
       percent:        pct,
@@ -118,6 +135,8 @@ function submitScoreFinal() {
       sessionId:      attemptSessionId(),
       name:           app.studentName || 'Unknown',
       section:        app.currentSection || '?',
+      form:           levelLabel(app.level || 1),
+      level:          app.level || 1,
       attempt:        app.currentAttemptNum || 1,
       score:          app.score,
       total:          app.currentBank.length,
@@ -219,26 +238,38 @@ function missText(q) {
    device = version 1, try 2 = version 2 … try 5 = version 1 again. Every version has
    the same ids, skills and kinds of question, so the dashboard compares them slot by
    slot; the version rides in the start event (v). Look Back has a story per version. */
-function versionCount(section) {
+/* Level 2 and up: RAD_LEVEL_SETS[kind][level] = [version 1, version 2] */
+function levelSets(section, level) {
   const act = ACTIVITIES[section];
-  return act ? 1 + ((window.RAD_VERSIONS || {})[act.kind] || []).length : 1;
+  return act && level > 1 ? (((window.RAD_LEVEL_SETS || {})[act.kind] || {})[level] || []) : [];
 }
-function versionData(section, version) {
+function versionCount(section, level) {
   const act = ACTIVITIES[section];
+  if (!act) return 1;
+  if ((level || 1) > 1) return Math.max(1, levelSets(section, level).length);
+  return 1 + ((window.RAD_VERSIONS || {})[act.kind] || []).length;
+}
+function versionData(section, level, version) {
+  const act = ACTIVITIES[section];
+  if ((level || 1) > 1) {
+    const sets = levelSets(section, level);
+    const v = sets[(version || 1) - 1] || sets[0];
+    if (v) return Object.assign({}, act.data, v, { story: v.story || null });
+  }
   const more = (window.RAD_VERSIONS || {})[act.kind] || [];
   const v = version > 1 && more[version - 2];
   return v ? Object.assign({}, act.data, v, { story: v.story || null })
            : Object.assign({}, act.data, { story: act.data.usesStory ? window.RAD_STORY : null });
 }
-/* The version a try gets: the next one after the tries finished on this device */
-function versionForTry(section, triesDone) {
-  return (triesDone % versionCount(section)) + 1;
+/* The version a try gets: the next one after the tries of that level finished on this device */
+function versionForTry(section, level, triesDone) {
+  return (triesDone % versionCount(section, level)) + 1;
 }
 
-function sectionBank(section, version) {
+function sectionBank(section, level, version) {
   const act = ACTIVITIES[section];
   if (!act) return [];
-  const d = versionData(section, version || 1);
+  const d = versionData(section, level || 1, version || 1);
   if (d.groups) {
     const out = [];
     d.groups.forEach((g, gi) => {
@@ -279,12 +310,18 @@ function sectionBank(section, version) {
 (function buildMenu() {
   const menu = document.getElementById('activity-menu');
   if (!menu) return;
+  // With levels, each activity also gets its row of level buttons (Inference Practice's menu); one level = as before
   menu.innerHTML = `<div class="rp-menu">${Object.values(ACTIVITIES).map(a => `
-    <button class="start-btn rp-act" id="btn-${a.key}" onclick="app.attemptStart('${a.key}')">
-      <span class="rp-act-num" aria-hidden="true">${a.n}</span>
-      <span class="rp-act-name">${a.icon} ${escapeHtml(a.short)}</span>
-      <span class="form-btn-sub">${escapeHtml(a.sub)}</span>
-    </button>`).join('')}</div>`;
+    <div class="ip-act">
+      <button class="start-btn rp-act" id="btn-${a.key}" onclick="app.startNext('${a.key}')">
+        <span class="rp-act-num" aria-hidden="true">${a.n}</span>
+        <span class="rp-act-name">${a.icon} ${escapeHtml(a.short)}</span>
+        <span class="form-btn-sub">${escapeHtml(a.sub)}</span>
+      </button>${LEVELS.length > 1 ? `
+      <div class="ip-levels" role="group" aria-label="${escapeHtml(a.short)}: pick a level">
+        ${LEVELS.map(L => `<button type="button" class="ip-lvl" id="lvl-${a.key}-${L}" onclick="app.attemptStart('${a.key}', ${L})">Level ${L}</button>`).join('')}
+      </div>` : ''}
+    </div>`).join('')}</div>`;
 })();
 
 /* ── BUILD DROPDOWN ─────────────────────────────────── */
@@ -321,9 +358,12 @@ let reviewAutoRun    = false;
 const TEACHER_KEY      = 'radp_teacher';        // sessionStorage: '1' = the Teacher PIN was given in this tab
 const TEACHER_PICK_KEY = 'radp_teacher_pick';   // sessionStorage: the last activity and version picked
 const TEACH = (() => {
-  const m = /^([a-z]+)\.(\d+)$/.exec(new URLSearchParams(location.search).get('teach') || '');
-  return SHARE_MODE && m && ACTIVITIES[m[1]] && Number(m[2]) >= 1 && Number(m[2]) <= versionCount(m[1])
-    ? { section: m[1], version: Number(m[2]) } : null;
+  const m = /^([a-z]+)\.(\d+)(?:\.(\d+))?$/.exec(new URLSearchParams(location.search).get('teach') || '');
+  if (!SHARE_MODE || !m || !ACTIVITIES[m[1]]) return null;
+  // two numbers = level.version; one number = a link made before the levels: Level 1, that version
+  const level = m[3] ? Number(m[2]) : 1, version = Number(m[3] || m[2]);
+  return LEVELS.includes(level) && version >= 1 && version <= versionCount(m[1], level)
+    ? { section: m[1], level, version } : null;
 })();
 function teacherUnlocked() { try { return sessionStorage.getItem(TEACHER_KEY) === '1'; } catch (e) { return false; } }
 
@@ -482,6 +522,11 @@ function getSectionAttempts(name) {
   });
   return counts;
 }
+/* Finished tries of one activity at one level, on this device (a score saved before the levels = Level 1) */
+function triesOf(name, section, level) {
+  const scores = JSON.parse(localStorage.getItem(SCORES_KEY) || '[]');
+  return scores.filter(s => s.name === name && s.section === section && (s.level || 1) === (level || 1) && s.done && s.total > 0);
+}
 
 function allSectionsCompletedOnce(name) {
   return Object.values(getSectionAttempts(name)).every(n => n >= 1);
@@ -501,18 +546,17 @@ function allSectionsCompletedOnce(name) {
    the device, like Math Module 2. The Teacher PIN lets one student past a gate. The
    share link and Teacher Access have no gates. */
 const PASS_PCT = 70;
-function bestScore(name, section) {
-  const scores = JSON.parse(localStorage.getItem(SCORES_KEY) || '[]');
-  return scores.filter(s => s.name === name && s.section === section && s.done && s.total > 0)
+function bestScore(name, section, level) {
+  return triesOf(name, section, level || 1)
     .reduce((best, s) => (!best || s.score / s.total > best.score / best.total ? s : best), null);
 }
-function passed(name, section) {
-  const best = bestScore(name, section);
+function passed(name, section, level) {
+  const best = bestScore(name, section, level || 1);
   return !!best && best.score / best.total * 100 >= PASS_PCT;
 }
 /* How many right it takes: 70% of 9 questions = 7 */
-function needFor(section) {
-  return Math.ceil(PASS_PCT / 100 * sectionBank(section).length);
+function needFor(section, level) {
+  return Math.ceil(PASS_PCT / 100 * sectionBank(section, level || 1).length);
 }
 function prevActivity(section) {
   const keys = Object.keys(ACTIVITIES);
@@ -524,17 +568,33 @@ function nextActivity(section) {
   const i = keys.indexOf(section);
   return i >= 0 && i + 1 < keys.length ? ACTIVITIES[keys[i + 1]] : null;
 }
-/* Why this activity is not open for this student yet ('' = it is open):
-   names the FIRST activity before it that has not reached 70% */
-function gateWait(name, section) {
+/* THE MERRY-GO-ROUND (the standard for every leveled site, Marcos 11/11): one path in the class's order —
+   every activity at Level 1, then every activity at Level 2, … A step opens only when EVERY step before it on
+   that path is passed (70%, best try). With Level 1 alone this is the old rule: each activity waits for all the
+   ones before it. */
+const FLOW = LEVELS.flatMap(L => Object.keys(ACTIVITIES).map(k => ({ section: k, level: L })));
+/* Why this step is not open for this student yet ('' = it is open): names the FIRST step not passed */
+function gateWait(name, section, level) {
   if (SHARE_MODE || reviewMode) return '';
-  const keys = Object.keys(ACTIVITIES);
-  const at = keys.indexOf(section);
+  const at = FLOW.findIndex(st => st.section === section && st.level === (level || 1));
   for (let i = 0; i < at; i++) {
-    const k = keys[i];
-    if (!passed(name, k)) return `Get ${needFor(k)} of ${sectionBank(k).length} on ${ACTIVITIES[k].short} first`;
+    const st = FLOW[i];
+    if (!passed(name, st.section, st.level)) return `Get ${needFor(st.section, st.level)} of ${sectionBank(st.section, st.level).length} on ${stepLabel(st)} first`;
   }
   return '';
+}
+/* The level an activity's big button starts: the lowest one not passed yet (all passed → the top one) */
+function nextLevelFor(name, section) {
+  for (const L of LEVELS) if (!passed(name, section, L)) return L;
+  return TOP_LEVEL;
+}
+/* "Meet R.A.D." with one level; "Meet R.A.D. · Level 2" once there are levels */
+function stepLabel(st) { return LEVELS.length > 1 ? `${ACTIVITIES[st.section].short} · Level ${st.level}` : ACTIVITIES[st.section].short; }
+function levelDone(name, L) { return Object.keys(ACTIVITIES).every(k => passed(name, k, L)); }
+/* The step after this one in the order (Teacher Access saves no scores) */
+function stepAfter(section, level) {
+  const i = FLOW.findIndex(st => st.section === section && st.level === (level || 1));
+  return i >= 0 && i + 1 < FLOW.length ? FLOW[i + 1] : null;
 }
 
 /* ── THE FLOW AND YOUR PATH (Marcos 10/22, from Inference Practice: "those last few changes should
@@ -543,27 +603,44 @@ function gateWait(name, section) {
    pulsing ▶ Continue to it and "Your path": the 8 activities (✅ done · ▶ you are here · ○ later)
    with how many are done. The activity buttons fold away behind "🔁 Do an activity again". The end
    screen's ▶ Next goes to the next step after a pass. The gates are unchanged. */
+/* The student's next step ({ section, level }) — the first one on the path not passed (null = all passed) */
 function nextStep(name) {
-  return Object.keys(ACTIVITIES).find(k => !passed(name, k)) || null;
+  return FLOW.find(st => !passed(name, st.section, st.level)) || null;
 }
+/* "Your path": (with levels) a strip of the levels — ✅ done · ▶ now — then this level's 8 activities
+   (✅ done · ▶ you are here · ○ later) and how many are done (Inference Practice's path, 10/22). */
 function pathHTML(name) {
   const st = nextStep(name);
+  const L = st ? st.level : TOP_LEVEL;
+  const leveled = LEVELS.length > 1;
   const keys = Object.keys(ACTIVITIES);
-  const done = keys.filter(k => passed(name, k)).length;
+  const done = keys.filter(k => passed(name, k, L)).length;
+  const strip = LEVELS.map(n => {
+    const state = levelDone(name, n) ? 'done' : n === L ? 'now' : 'later';
+    const mark = state === 'done' ? '✅ ' : state === 'now' ? '▶ ' : '';
+    return `<span class="ip-strip-lvl ip-strip-${state}">${mark}Level ${n}</span>`;
+  }).join('');
   const rows = keys.map((k, i) => {
-    const ok = passed(name, k);
-    const here = st === k;
+    const ok = passed(name, k, L);
+    const here = !!st && st.section === k && st.level === L;
     const cls = ok ? 'done' : here ? 'here' : 'later';
     const mark = ok ? '✅' : here ? '▶' : '○';   // ○ = later in the path
     return `<li class="fl-path-row fl-path-${cls}"><span class="fl-path-mark" aria-hidden="true">${mark}</span>` +
       `<span class="fl-path-num" aria-hidden="true">${i + 1}</span><span class="fl-path-name">${escapeHtml(ACTIVITIES[k].short)}</span>` +
       (here ? '<span class="fl-here-tag">← you are here</span>' : '') + `</li>`;
   }).join('');
-  const say = st
-    ? `Your path. You are on ${ACTIVITIES[st].short}. ${done} of ${keys.length} activities are done. Get 7 out of 10 right to move on.`
+  let say;
+  if (!leveled) say = st
+    ? `Your path. You are on ${ACTIVITIES[st.section].short}. ${done} of ${keys.length} activities are done. Get 7 out of 10 right to move on.`
     : `Your path. You finished all ${keys.length} activities!`;
+  else if (!st) say = 'Your path. You finished every level of every activity!';
+  else {
+    const after = L < TOP_LEVEL ? `When all ${keys.length} are done, Level ${L + 1} starts. Level ${L + 1} has harder reading and the same kinds of questions.` : 'This is the last level!';
+    say = `Your path. You are on Level ${L} of ${TOP_LEVEL}. You are on ${ACTIVITIES[st.section].short}. ${done} of ${keys.length} activities are done at Level ${L}. Get 7 out of 10 right to move on. ${after}`;
+  }
   return sayBlockHTML('fl-path-say', escapeHtml(say).replace(/^Your path\./, '<strong>Your path.</strong>')) +
-    `<p class="fl-path-head">${done} of ${keys.length} done</p><ol class="fl-path-list">${rows}</ol>`;
+    (leveled ? `<div class="ip-strip" aria-label="The levels">${strip}</div>` : '') +
+    `<p class="fl-path-head">${leveled ? `Level ${L}: ` : ''}${done} of ${keys.length} done</p><ol class="fl-path-list">${rows}</ol>`;
 }
 
 function applyLocks(name) {
@@ -571,7 +648,7 @@ function applyLocks(name) {
   const cont = document.getElementById('continue-btn');
   if (cont) {
     cont.classList.toggle('hidden', !st);
-    if (st) cont.querySelector('.fl-continue-what').textContent = ACTIVITIES[st].short;
+    if (st) cont.querySelector('.fl-continue-what').textContent = stepLabel(st);
     const allDone = document.getElementById('all-done-note');
     if (allDone) allDone.classList.toggle('hidden', !!st);
   }
@@ -580,16 +657,35 @@ function applyLocks(name) {
   Object.values(ACTIVITIES).forEach(act => {
     const btn = document.getElementById(`btn-${act.key}`);
     if (!btn) return;
-    btn.classList.toggle('is-next', st === act.key);   // the next step's button pulses (in the list)
+    const L    = nextLevelFor(name, act.key);   // the level this activity's big button starts
+    // the next step's button pulses (in the list); with levels only its ONE level button does
+    btn.classList.toggle('is-next', LEVELS.length === 1 && !!st && st.section === act.key);
     const sub  = btn.querySelector('.form-btn-sub');
-    const why  = gateWait(name, act.key);
-    const best = bestScore(name, act.key);
+    const why  = gateWait(name, act.key, L);
+    const best = bestScore(name, act.key, L);
     // A gated button looks locked but can still be tapped, so it can say why (and take the Teacher PIN)
     btn.classList.toggle('locked', !!why);
-    if (why)       sub.textContent = `🔒 ${why}`;
+    if (why) sub.textContent = `🔒 ${why}`;
+    // with levels, a try that missed still shows its best (as before the levels): "🔁 Level 2 · Best: 4 of 8 · get 6 …"
+    else if (LEVELS.length > 1) sub.textContent = L === TOP_LEVEL && passed(name, act.key, L)
+      ? `🏆 All ${TOP_LEVEL} levels passed · ▶ Level ${TOP_LEVEL} again`
+      : best ? `🔁 Level ${L} · Best: ${best.score} of ${best.total} · get ${needFor(act.key, L)} to open the next one` : `▶ Start Level ${L}`;
     else if (!best) sub.textContent = act.sub;
-    else if (passed(name, act.key)) sub.textContent = `✅ Best: ${best.score} of ${best.total} · do it again anytime`;
-    else sub.textContent = `🔁 Best: ${best.score} of ${best.total} · get ${needFor(act.key)} to open the next one`;
+    else if (passed(name, act.key, L)) sub.textContent = `✅ Best: ${best.score} of ${best.total} · do it again anytime`;
+    else sub.textContent = `🔁 Best: ${best.score} of ${best.total} · get ${needFor(act.key, L)} to open the next one`;
+    LEVELS.forEach(n => {
+      const chip = document.getElementById(`lvl-${act.key}-${n}`);
+      if (!chip) return;
+      const wait = gateWait(name, act.key, n);
+      const b = bestScore(name, act.key, n);
+      chip.classList.toggle('locked', !!wait);
+      chip.classList.toggle('passed', !wait && passed(name, act.key, n));
+      chip.classList.toggle('current', !wait && n === L && !passed(name, act.key, n));
+      chip.classList.toggle('is-next', !!st && st.section === act.key && st.level === n);   // only the class's next step pulses
+      chip.textContent = wait ? `🔒 Level ${n}` : passed(name, act.key, n) ? `✅ Level ${n}` : `Level ${n}`;
+      chip.title = wait ? (b ? `Best: ${b.score} of ${b.total} · next try: ` : '') + wait : b ? `Best: ${b.score} of ${b.total}` : 'Not tried yet';
+      chip.setAttribute('aria-label', `Level ${n}. ${chip.title}.`);
+    });
   });
 }
 
@@ -878,7 +974,7 @@ function syncFormLabel(screenId) {
   if (!window.FormLabel) return;
   const s = app.currentSection, act = ACTIVITIES[s];
   if (!act || !['quiz-screen', 'end-screen'].includes(screenId)) return FormLabel.hide();
-  FormLabel.show('✍️ ' + SECTION_LABELS[s], FORM_LABEL_PALETTE[((act.n || 1) - 1) % FORM_LABEL_PALETTE.length]);
+  FormLabel.show('✍️ ' + SECTION_LABELS[s] + (LEVELS.length > 1 ? ` · Level ${app.level || 1}` : ''), FORM_LABEL_PALETTE[((act.n || 1) - 1) % FORM_LABEL_PALETTE.length]);
 }
 
 const app = {
@@ -1077,32 +1173,39 @@ const app = {
   continueFlow() {
     if (!this.studentName) return;
     const st = nextStep(this.studentName);
-    if (st) this.attemptStart(st);
+    if (st) this.attemptStart(st.section, st.level);
+  },
+
+  // An activity's big button (in "Do an activity again") starts the student's next level of it
+  startNext(section) {
+    if (!this.studentName) return;
+    this.attemptStart(section, nextLevelFor(this.studentName, section));
   },
 
   // ▶ Next on the end screen
   goNext() {
     stopConfetti();
     if (!this.studentName || !this._nextStep) { this.restart(); return; }
-    this.attemptStart(this._nextStep);
+    this.attemptStart(this._nextStep.section, this._nextStep.level);
   },
 
   /* ── ATTEMPT START ── */
-  attemptStart(section) {
+  attemptStart(section, level) {
     if (!this.studentName) return;
-    // The gates (see PASS_PCT): no try limit, but an activity waits for 70% on the one before it.
+    level = level || nextLevelFor(this.studentName, section);
+    // The gates (see PASS_PCT): no try limit, but a step waits for 70% on every step before it.
     // The Teacher PIN lets this one student past.
-    const why = gateWait(this.studentName, section);
+    const why = gateWait(this.studentName, section, level);
     if (why) {
       this.showPinModal(
         '🔒 Not Yet',
         `${getFirstName(this.studentName)}: ${why.charAt(0).toLowerCase() + why.slice(1)}. ` +
-        `Teachers: enter your PIN to let this student start ${ACTIVITIES[section].short} now.`,
-        () => this.startSession(section)
+        `Teachers: enter your PIN to let this student start ${stepLabel({ section, level })} now.`,
+        () => this.startSession(section, level)
       );
       return;
     }
-    this.startSession(section);
+    this.startSession(section, level);
   },
 
   /* ── 🧑‍🏫 THE TEACHER SCREEN (see TEACHER_KEY) ── */
@@ -1119,8 +1222,9 @@ const app = {
     let p = null;
     try { p = JSON.parse(sessionStorage.getItem(TEACHER_PICK_KEY) || 'null'); } catch (e) {}
     const section = p && ACTIVITIES[p.section] ? p.section : Object.keys(ACTIVITIES)[0];
-    const version = p && p.version >= 1 && p.version <= versionCount(section) ? p.version : 1;
-    return { section, version };
+    const level = p && LEVELS.includes(p.level) ? p.level : LEVELS[0];
+    const version = p && p.version >= 1 && p.version <= versionCount(section, level) ? p.version : 1;
+    return { section, level, version };
   },
 
   openTeacher() {
@@ -1135,23 +1239,32 @@ const app = {
   },
 
   _renderTeacher(t) {
-    if (!(t.version >= 1 && t.version <= versionCount(t.section))) t = Object.assign({}, t, { version: 1 });
+    if (!LEVELS.includes(t.level)) t = Object.assign({}, t, { level: LEVELS[0] });
+    if (!(t.version >= 1 && t.version <= versionCount(t.section, t.level))) t = Object.assign({}, t, { version: 1 });
     try { sessionStorage.setItem(TEACHER_PICK_KEY, JSON.stringify(t)); } catch (e) {}
     const btn = (on, label, change, id) =>
       `<button type="button" class="t-pick${on ? ' on' : ''}" data-id="${id}" aria-pressed="${on}" onclick='app.teacherPick(${JSON.stringify(change)})'>${label}</button>`;
     document.getElementById('t-sections').innerHTML = Object.values(ACTIVITIES)
       .map(a => btn(a.key === t.section, `${a.icon} ${escapeHtml(a.label)}`, { section: a.key }, a.key)).join('');
-    document.getElementById('t-versions').innerHTML = Array.from({ length: versionCount(t.section) }, (_, i) =>
+    const lv = document.getElementById('t-levels');
+    if (lv) {
+      lv.innerHTML = LEVELS.map(L => btn(L === t.level, escapeHtml(levelLabel(L)), { level: L }, L)).join('');
+      const row = document.getElementById('t-level-row');
+      if (row) row.classList.toggle('hidden', LEVELS.length < 2);
+    }
+    document.getElementById('t-versions').innerHTML = Array.from({ length: versionCount(t.section, t.level) }, (_, i) =>
       btn(i + 1 === t.version, `Version ${i + 1}`, { version: i + 1 }, i + 1)).join('');
-    document.getElementById('t-picked').textContent = this._teachLabel(t.section, t.version);
+    document.getElementById('t-picked').textContent = this._teachLabel(t.section, t.level, t.version);
   },
 
-  _teachLabel(section, version) { return `${ACTIVITIES[section].label} · Version ${version}`; },
+  _teachLabel(section, level, version) {
+    return `${ACTIVITIES[section].label}${LEVELS.length > 1 ? ' · ' + levelLabel(level || 1) : ''} · Version ${version || 1}`;
+  },
 
-  /* 👀 Try it as a student: the guest view, started on this activity and version */
+  /* 👀 Try it as a student: the guest view, started on this activity, level and version */
   teacherTry() {
     const t = this._teacherPick();
-    location.href = `${location.pathname}${window.SHARE_LINK}&teach=${t.section}.${t.version}`;
+    location.href = `${location.pathname}${window.SHARE_LINK}&teach=${t.section}.${t.level}.${t.version}`;
   },
 
   /* 🖥️ Slide Mode: the activity's lesson cards — the same on every version, so the version picked does not matter */
@@ -1166,9 +1279,9 @@ const app = {
      activity and version it is (Marcos 11/4: "every print version should have a title"). */
   teacherKey() {
     const t = this._teacherPick();
-    const d = versionData(t.section, t.version);
-    const bank = sectionBank(t.section, t.version);   // the data's order; a child gets most choices shuffled
-    const label = this._teachLabel(t.section, t.version);
+    const d = versionData(t.section, t.level, t.version);
+    const bank = sectionBank(t.section, t.level, t.version);   // the data's order; a child gets most choices shuffled
+    const label = this._teachLabel(t.section, t.level, t.version);
     const note = n => n ? `<span class="key-trap">${escapeHtml(n)}</span>` : '';
     const choices = q => `<ul class="key-choices">${q.choices.map((x, i) => i === q.answer
       ? `<li class="key-right">${choiceHtml(escapeHtml(x))} ✅</li>`
@@ -1227,14 +1340,14 @@ const app = {
     document.getElementById('welcome-panel').classList.add('hidden');
     document.getElementById('teach-bar').classList.remove('hidden');
     document.body.classList.add('teach-on');
-    document.getElementById('teach-what').textContent = this._teachLabel(t.section, t.version);
+    document.getElementById('teach-what').textContent = this._teachLabel(t.section, t.level, t.version);
     document.getElementById('teach-ready').classList.remove('hidden');
   },
 
   teachStart() {
     document.getElementById('teach-ready').classList.add('hidden');
     this._teachVersion = TEACH.version;   // startSession runs this version once (a student's try N runs version N)
-    this.startSession(TEACH.section);
+    this.startSession(TEACH.section, TEACH.level);
   },
 
   /* ⏩ Skip the wait: opens what a student is waiting on right now — a lesson card's Next, the question's locked
@@ -1432,7 +1545,8 @@ const app = {
   },
 
   /* ── START SESSION ── */
-  startSession(section) {
+  startSession(section, level) {
+    level = LEVELS.includes(level) ? level : 1;
     this.events = []; this.startedAt = new Date().toISOString();
     this.finishedAt = '';
     tabSwitchCount = 0;
@@ -1449,6 +1563,7 @@ const app = {
     localStorage.removeItem(STORAGE_KEY);
     localStorage.removeItem(AWOC_SESSION_ID_KEY);
     this.currentSection = section;
+    this.level          = level;
     this.score          = 0;
     this.streak         = 0;
     this.missedQuestions= [];
@@ -1456,15 +1571,15 @@ const app = {
     this.currentIndex   = 0;
     this.questionLocked = false;   // a finished section leaves it set
     this.timerSeconds   = 0;
-    this.currentAttemptNum = reviewMode ? 1 : getSectionAttempts(this.studentName)[section] + 1;
+    this.currentAttemptNum = reviewMode ? 1 : triesOf(this.studentName, section, level).length + 1;
     this.sessionBase = SESSION_ID;
     // Try 1 → version 1, try 2 → version 2 … (the teacher's look picks one)
     this.version = this._teachVersion ? this._teachVersion   // 👀 Try it as a student: the version picked
       : reviewMode && this._reviewVersion ? this._reviewVersion
-      : versionForTry(section, this.currentAttemptNum - 1);
+      : versionForTry(section, level, this.currentAttemptNum - 1);
     this._teachVersion = null;
 
-    const rawBank = [...sectionBank(section, this.version)];
+    const rawBank = [...sectionBank(section, level, this.version)];
 
     // Each choice keeps its own note when the choices are shuffled. Fixed sets
     // (R / A / D, "what is missing") keep their order.
@@ -1507,7 +1622,7 @@ const app = {
         rc.classList.remove('hidden');
         const qNum = Math.min(data.currentIndex + 1, data.currentBank.length);
         document.getElementById('resume-detail').textContent =
-          `${SECTION_LABELS[data.currentSection]} — Q${qNum} of ${data.currentBank.length}`;
+          `${SECTION_LABELS[data.currentSection]}${LEVELS.length > 1 ? ` · Level ${data.level || 1}` : ''} — Q${qNum} of ${data.currentBank.length}`;
         if (sectionSelect) sectionSelect.classList.add('hidden');
       } else {
         rc.classList.add('hidden');
@@ -1537,6 +1652,7 @@ const app = {
     tabSwitchCount      = saved.tabSwitches || 0;
     this.cardsSeen = saved.cardsSeen || [];
     this.version = saved.version || 1;           // the saved questions are already that version's
+    this.level = saved.level || 1;               // a try saved before the levels came is Level 1
     this.events = saved.events || [];
     this.startedAt = saved.startedAt || new Date().toISOString();
     this.finishedAt = '';
@@ -1565,6 +1681,7 @@ const app = {
       tabSwitches:     tabSwitchCount,
       cardsSeen: this.cardsSeen || [],
       version: this.version || 1,
+      level: this.level || 1,
       events: this.events,
       startedAt: this.startedAt
     }));
@@ -1910,9 +2027,9 @@ const app = {
     const q      = this.currentBank[this.currentIndex];
     const total  = this.currentBank.length;
 
-    document.getElementById('progress-text').textContent =
-      q.stepCount ? `Question ${q.group + 1} of ${q.groupCount} · Part ${q.step + 1} of ${q.stepCount}`
-                  : `Question ${this.currentIndex + 1} of ${total}`;
+    document.getElementById('progress-text').textContent = (LEVELS.length > 1 ? `Level ${this.level || 1} · ` : '') +
+      (q.stepCount ? `Question ${q.group + 1} of ${q.groupCount} · Part ${q.step + 1} of ${q.stepCount}`
+                   : `Question ${this.currentIndex + 1} of ${total}`);
     document.getElementById('score-text').textContent =
       `${getFirstName(this.studentName)} · ${this.score}`;
     document.getElementById('progress-fill').style.width =
@@ -2007,7 +2124,7 @@ const app = {
     const panel = document.getElementById('story-panel');
     if (!panel) return;
     const act = ACTIVITIES[this.currentSection];
-    const st = act.data.usesStory ? versionData(this.currentSection, this.version || 1).story : null;
+    const st = act.data.usesStory ? versionData(this.currentSection, this.level || 1, this.version || 1).story : null;
     if (!st) { panel.innerHTML = ''; return; }
     panel.innerHTML = `
       <div class="story-panel-header">📖 ${escapeHtml(st.title)}</div>
@@ -2235,6 +2352,8 @@ const app = {
     const pct   = Math.round((this.score / total) * 100);
     const date  = new Date();
 
+    // was this level already passed before this try? (the "you finished Level N" moment needs to know)
+    this._passedBefore = !reviewMode && passed(this.studentName, this.currentSection, this.level || 1);
     const scores   = JSON.parse(localStorage.getItem(SCORES_KEY) || '[]');
     const attemptNum = this.currentAttemptNum || 1;
     // A GUEST'S VISIT ACTS LIKE A STUDENT'S (Marcos 10/25: "what about RAD and Inference" — the Lab's guest fix): a guest's tries are kept too, so "Your path",
@@ -2244,6 +2363,7 @@ const app = {
       scores.push({
         name:    this.studentName,
         section: this.currentSection,
+        level:   this.level || 1,
         attempt: attemptNum,
         score:   this.score,
         total,
@@ -2268,9 +2388,10 @@ const app = {
     this.show('end-screen');
     this._showAgainButton();
 
+    const lvl = LEVELS.length > 1 ? ` · Level ${this.level || 1}` : '';
     document.getElementById('final-score-sub').textContent = SHARE_MODE
-      ? `${SECTION_LABELS[this.currentSection]} · Guest view — kept for this visit only, not sent to Mr. O`
-      : `${SECTION_LABELS[this.currentSection]} · Attempt ${attemptNum} · ${this.studentName}`;
+      ? `${SECTION_LABELS[this.currentSection]}${lvl} · Guest view — kept for this visit only, not sent to Mr. O`
+      : `${SECTION_LABELS[this.currentSection]}${lvl} · Attempt ${attemptNum} · ${this.studentName}`;
     document.getElementById('final-msg').textContent = msg;
 
     const pctEl = document.getElementById('final-percent');
@@ -2350,10 +2471,14 @@ const app = {
 
     const sections = Object.keys(ACTIVITIES);
 
+    const leveled = LEVELS.length > 1;
     const summaryCards = sections.map(sec => {
-      const best = all.filter(s => s.section === sec && s.done)
+      // with levels: the best try at the highest level this student has tried
+      const done = all.filter(s => s.section === sec && s.done);
+      const topL = done.reduce((m, r) => Math.max(m, r.level || 1), 1);
+      const best = done.filter(r => (r.level || 1) === topL)
         .reduce((b, r) => (!b || r.pct > b.pct) ? r : b, null);
-      const label = SECTION_LABELS[sec];
+      const label = SECTION_LABELS[sec] + (leveled && best ? ` · Level ${topL}` : '');
       if (!best) {
         return `<div class="sb-summary-card sb-incomplete">
           <div class="sb-summary-label">${label}</div>
@@ -2386,12 +2511,13 @@ const app = {
                         text-transform:uppercase;border-radius:6px;padding:3px 10px;
                         margin-bottom:6px;">${label}</div>
             <table class="scoreboard-table">
-              <thead><tr><th>Score</th><th>%</th><th>Grade</th><th>Time</th><th>Date</th></tr></thead>
+              <thead><tr>${leveled ? '<th>Level</th>' : ''}<th>Score</th><th>%</th><th>Grade</th><th>Time</th><th>Date</th></tr></thead>
               <tbody>
                 ${attempts.map(r => {
                   const grade = letterGradeStudent(r.pct);
                   const cls   = r.pct>=90?'score-good':r.pct>=70?'score-ok':'score-bad';
                   return `<tr>
+                    ${leveled ? `<td>${r.level || 1}</td>` : ''}
                     <td>${r.score}/${r.total}</td>
                     <td class="${cls}">${r.pct}%</td>
                     <td class="${cls}" style="font-weight:800;">${grade}</td>
@@ -2484,7 +2610,7 @@ const app = {
           : 'background:#c0392b;color:white;padding:2px 7px;border-radius:4px;font-size:0.8em;';
         return `<tr>
           <td>${escapeHtml(r.name||'—')}</td>
-          <td>${SECTION_LABELS[r.section]}</td>
+          <td>${SECTION_LABELS[r.section]}${LEVELS.length > 1 ? ` · Level ${r.level || 1}` : ''}</td>
           <td><span style="${attStyle}">${attLabel}</span></td>
           <td>${r.score}/${r.total}</td>
           <td class="${cc}">${r.pct}%</td>
@@ -2523,7 +2649,14 @@ const app = {
   doAgain() {
     stopConfetti();
     if (!this.studentName || !this.currentSection) { this.restart(); return; }
-    this.attemptStart(this.currentSection);
+    this.attemptStart(this.currentSection, this.level || 1);
+  },
+
+  // This try finished the last activity of Level L (all 8 now passed at L, and this one was not before)
+  _levelJustDone(L) {
+    if (L >= TOP_LEVEL) return false;
+    if (reviewMode) { const st = stepAfter(this.currentSection, L); return !!st && st.level > L; }
+    return !this._passedBefore && levelDone(this.studentName, L);
   },
 
   // The end screen's main button takes the student on: ▶ Next (the next step) after a pass,
@@ -2535,33 +2668,39 @@ const app = {
     const note = document.getElementById('again-note');
     if (!btn || !note) return;
     const cur = this.currentSection;
+    const L = this.level || 1;
+    const leveled = LEVELS.length > 1;
     const total = this.currentBank.length;
     const thisTry = total ? this.score / total * 100 >= PASS_PCT : false;
-    const need = needFor(cur);
-    // Teacher Access saves no scores: it follows the order from this activity (a guest's tries are kept, so a guest goes by them)
-    const after = nextActivity(cur);
-    const st = reviewMode ? (thisTry ? (after ? after.key : null) : cur) : nextStep(this.studentName);
-    const same = st === cur;
+    const need = needFor(cur, L);
+    // Teacher Access saves no scores: it follows the order from this step (a guest's tries are kept, so a guest goes by them)
+    const st = reviewMode ? (thisTry ? stepAfter(cur, L) : { section: cur, level: L }) : nextStep(this.studentName);
+    const same = !!st && st.section === cur && st.level === L;
     this._nextStep = st && !same ? st : null;
     if (next) {
       next.classList.toggle('hidden', !this._nextStep || reviewMode);
       if (this._nextStep) {
-        next.querySelector('.fl-next-what').textContent = ACTIVITIES[this._nextStep].short;
+        next.querySelector('.fl-next-what').textContent = stepLabel(this._nextStep);
         const sub = document.getElementById('next-sub');
-        if (sub) sub.textContent = ACTIVITIES[this._nextStep].sub;
+        if (sub) sub.textContent = leveled && this._nextStep.section === cur
+          ? 'Harder reading, the same kinds of questions.'
+          : (leveled ? `Level ${this._nextStep.level} · ` : '') + ACTIVITIES[this._nextStep.section].sub;
       }
     }
-    const passedHere = reviewMode ? thisTry : passed(this.studentName, cur);
+    const passedHere = reviewMode ? thisTry : passed(this.studentName, cur, L);
     btn.classList.toggle('hidden', passedHere);
-    btn.querySelector('.again-what').textContent = same ? '🔄 Try Again' : '🔄 Do This Activity Again';
+    btn.querySelector('.again-what').textContent = same ? (leveled ? `🔄 Try Level ${L} Again` : '🔄 Try Again')
+      : (leveled ? '🔄 Do This Level Again' : '🔄 Do This Activity Again');
     const sub = document.getElementById('again-sub');
     if (sub) sub.textContent = same ? `Get ${need} of ${total} right to move on.` : 'Start this one over.';
     let text = '';
     if (reviewMode) text = '';
-    else if (!st) text = '🏆 You finished all 8 activities! Do any of them again anytime.';
+    else if (!st) text = leveled ? '🏆 You finished every level of every activity! Do any of them again anytime.'
+      : '🏆 You finished all 8 activities! Do any of them again anytime.';
     else if (same) text = `Get ${need} of ${total} right to move on. Tap Try Again. You can do it!`;
-    else if (thisTry) text = `🔓 You got ${need} or more right! Next up: ${ACTIVITIES[st].short}.`;
-    else text = `Next up: ${ACTIVITIES[st].short}.`;
+    else if (thisTry && leveled && this._levelJustDone(L)) text = `🎉 You finished Level ${L} of every activity! Level ${L + 1} starts now: harder reading, the same kinds of questions.`;
+    else if (thisTry) text = `🔓 You got ${need} or more right! Next up: ${stepLabel(st)}.`;
+    else text = `Next up: ${stepLabel(st)}.`;
     note.classList.toggle('hidden', !text);
     note.textContent = text;
     const first = this._nextStep && !reviewMode ? next : btn;
