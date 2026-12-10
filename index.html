@@ -115,7 +115,7 @@
         <div style="background:#f0f4ff;border:2px solid #a9c4f5;border-radius:12px;
                      padding:12px 16px;margin-bottom:12px;font-size:0.88rem;color:#2c3e50;line-height:1.6;">
           📋 <strong>Rules:</strong> Tap <strong>▶ Continue</strong>. It takes you through the activities in order, 1 to 8.
-          Your path shows where you are. Get <strong>7 out of 10</strong> right to move on.
+          Your path shows where you are and <strong>how many to get right</strong> to move on.
           You can do any open activity again <strong>as many times as you want</strong>.
         </div>
         <div style="text-align:center;margin-bottom:8px;">
@@ -204,7 +204,7 @@
         <button class="speak-btn" onclick="speakDir(this)">🔊</button>
         <h3 style="margin:0;">🔁 Do It Again</h3>
       </div>
-      <p class="dir-text">Get 7 out of 10 right on an activity to open the next one. You can do any open activity again as many times as you want. Practice makes it stick!</p>
+      <p class="dir-text">Get enough right on an activity to open the next one. Your path tells you how many. You can do any open activity again as many times as you want. Practice makes it stick!</p>
     </div>
 
     <div class="dir-section read-dir">
@@ -466,13 +466,13 @@
   <button type="button" id="teach-back" onclick="app.backToTeacher()">← Teacher screen</button>
 </div>
 
-<script src="share.js?v=9"></script>
+<script src="share.js?v=9-note1"></script>
 <script src="form-label.js?v=1"></script>
 <!-- the recorded voice (Ava, Inference Practice's and Math Module 4's): every line the site can say, made ahead by driving
      the site's own screens; kokoro-voice.js plays them in place of the device voice (Marcos 11/15: "Do RAD and the General
      Knowledge Hub tonight"). The list = site-tests rad-kokoro.spec.js (KOKORO_LIST), recorded by
      kokoro-voice/make_ava_kokoro.py. A line with no recording is said by the device voice. Before next-waits.js. -->
-<script src="kokoro/lines.js?v=218345db"></script>
+<script src="kokoro/lines.js?v=8283bf6b"></script>
 <script src="kokoro-voice.js?v=ks1116"></script>
 <script src="next-waits.js?v=2" data-hold='#next-btn, #lc-next'></script>
 <script src="data/rad.js?v=rp6-versions"></script>
@@ -487,6 +487,6 @@
 <script src="data/lvl-build.js?v=1"></script>
 <script src="data/lvl-story.js?v=1"></script>
 <script src="spot-sync.js?v=3"></script>
-<script src="script.js?v=rp14-levels"></script>
+<script src="script.js?v=rp15-need"></script>
 </body>
 </html>

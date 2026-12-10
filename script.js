@@ -630,13 +630,15 @@ function pathHTML(name) {
       (here ? '<span class="fl-here-tag">← you are here</span>' : '') + `</li>`;
   }).join('');
   let say;
+  // 12/9 ("fix what needs fixing"): the activity's own number, not "7 out of 10" (they have 8, 9 or 12 questions)
+  const need = st ? `Get ${needFor(st.section, st.level)} of ${sectionBank(st.section, st.level).length} right to move on.` : '';
   if (!leveled) say = st
-    ? `Your path. You are on ${ACTIVITIES[st.section].short}. ${done} of ${keys.length} activities are done. Get 7 out of 10 right to move on.`
+    ? `Your path. You are on ${ACTIVITIES[st.section].short}. ${done} of ${keys.length} activities are done. ${need}`
     : `Your path. You finished all ${keys.length} activities!`;
   else if (!st) say = 'Your path. You finished every level of every activity!';
   else {
     const after = L < TOP_LEVEL ? `When all ${keys.length} are done, Level ${L + 1} starts. Level ${L + 1} has harder reading and the same kinds of questions.` : 'This is the last level!';
-    say = `Your path. You are on Level ${L} of ${TOP_LEVEL}. You are on ${ACTIVITIES[st.section].short}. ${done} of ${keys.length} activities are done at Level ${L}. Get 7 out of 10 right to move on. ${after}`;
+    say = `Your path. You are on Level ${L} of ${TOP_LEVEL}. You are on ${ACTIVITIES[st.section].short}. ${done} of ${keys.length} activities are done at Level ${L}. ${need} ${after}`;
   }
   return sayBlockHTML('fl-path-say', escapeHtml(say).replace(/^Your path\./, '<strong>Your path.</strong>')) +
     (leveled ? `<div class="ip-strip" aria-label="The levels">${strip}</div>` : '') +
