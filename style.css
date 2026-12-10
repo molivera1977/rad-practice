@@ -1103,3 +1103,12 @@ body.teach-on { padding-bottom: 64px; }
                 border: 2px solid #c8d0ce; color: #444; background: #fff; }
 .ip-strip-done { border-color: #1e7b45; color: #14532d; background: #e4f4ea; }
 .ip-strip-now  { border-color: #6c3483; color: #fff; background: #8e44ad; }
+
+/* A guest's menu is ONLY the full list (Marcos 12/10: "just have the second photo for guests"): no step line,
+   no Continue, no path, no fold button. script.js _shareSignIn() adds .guest-list-only; !important so a redraw can't bring them back. */
+#section-select.guest-list-only .step-card > .step-label,
+#section-select.guest-list-only #loading-work-note,
+#section-select.guest-list-only #continue-btn,
+#section-select.guest-list-only #all-done-note,
+#section-select.guest-list-only #fl-path,
+#section-select.guest-list-only .fl-redo-row { display: none !important; }

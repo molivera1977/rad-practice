@@ -1096,6 +1096,9 @@ const app = {
     const note = document.querySelector('#redo-list .fl-menu-note');
     if (note) note.textContent = 'Guests: every activity and level is open. Tap any level to start.';
     this.toggleRedo(true);
+    // …and ONLY the list: no step line, no Continue, no path, no fold button (style.css .guest-list-only). Marcos 12/10:
+    // "wouldnt it be easier to skip the first photo and just have the second photo for guests?" → "Yes, all five"
+    select.classList.add('guest-list-only');
     this.checkResume();
   },
 
