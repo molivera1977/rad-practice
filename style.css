@@ -1113,6 +1113,10 @@ body.teach-on { padding-bottom: 64px; }
 #section-select.guest-list-only #fl-path,
 #section-select.guest-list-only .fl-redo-row { display: none !important; }
 
+/* Guest menu boxes fit their words (Marcos 12/11 "Where is the menu?" → "this one too"): .start-btn's flex: 1 1 160px
+   made each box 160 px tall inside the .ip-act column, half of it empty. Guests only; students' screens stay the same. */
+#section-select.guest-list-only .ip-act > .rp-act { flex: none; }
+
 /* 📋 Back to My Menu part way through — guests only (Marcos 12/10; script.js GUEST LEAVE builds it) */
 .guest-leave { margin: 0 0 10px; }
 .guest-leave-btn { background: #fff; color: #00695c; border: 2px solid #00897b; border-radius: 999px; padding: 7px 16px;
