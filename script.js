@@ -2994,4 +2994,19 @@ const GUEST_LEAVE_AVA  = ['../guest-leave', 3.69, [0, 0.0, 3, 0.146, 8, 0.373, 1
   qs.insertBefore(wrap, qs.querySelector('.q-badge') || qs.firstChild);
 })();
 
+/* GUEST END SCREEN (Marcos 12/11, "fix wording bugs"): a guest never signs in, so the end screen says nothing about
+   staying signed in and has no 🚪 Sign Out (for a guest it only went back to the cover). 📋 Back to My Menu says what a
+   guest's menu is: the full list, every part open. A signed-in student's end screen is unchanged. */
+const GUEST_MENU_SUB = 'Pick any activity.';
+(function guestEndScreen() {
+  if (!SHARE_MODE) return;
+  const end = document.getElementById('end-screen');
+  if (!end) return;
+  end.querySelectorAll('.signout-btn').forEach(b => {
+    const wrap = b.parentElement;
+    (wrap && wrap !== end && wrap.children.length === 1 ? wrap : b).classList.add('hidden');
+  });
+  end.querySelectorAll('button[onclick^="app.backToMenu"] .form-btn-sub').forEach(el => { el.textContent = GUEST_MENU_SUB; });
+})();
+
 if (window.SHARE_TEACHER) window.SHARE_OPEN_TEACHER = () => app.openTeacher();
